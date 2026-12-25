@@ -122,11 +122,13 @@ $("pesan").onclick=()=>{
  $("sudah").onclick=e=>{
   e.target.disabled=true;e.target.textContent="Mengirim pesanan…";
   const tombol=e.target;
-  kirim({nama,teks,total:total(),metode:metode(),waktu:Date.now(),status:"Baru"}).then(ok=>{
+  const pesanan={nama,teks,total:total(),metode:metode(),waktu:Date.now(),status:"Baru"};
+  dbSiap.then(db=>db?kirim(pesanan):"demo").then(ok=>{
+   if(ok==="demo"){tombol.textContent="Tersimpan (mode demo)";return notif(`Mode demo: pesanan ${nama} tersimpan di browser ini`)}
    tombol.textContent=ok?"Terkirim, menunggu dicek penjual":"Belum terkirim ke penjual";
    notif(ok?`Pesanan masuk ke penjual: ${nama}`:"Pesanan belum sampai ke penjual. Hubungi penjual langsung.");
   });
-  orders.unshift({nama,total:total(),metode:metode()});orders=orders.slice(0,50);
+  orders.unshift(pesanan);orders=orders.slice(0,50);
   try{localStorage.setItem("seblak",JSON.stringify(orders))}catch(x){}
   dashboard();
   notif("Konfirmasi pembayaran dicatat.");
@@ -155,11 +157,26 @@ async function kirim(o){
   await ref.set({list:[...list,o].slice(-30)});return true}catch(x){return false}
 }
 let pantau=false;
+// Mode demo: tanpa database, tampilkan pesanan yang tersimpan di browser ini
+function adminDemo(){
+ const list=orders.filter(o=>o.teks);
+ $("adminInfo").textContent="Mode demo (hanya pesanan dari browser ini). "+(list.length?list.length+" pesanan":"Belum ada pesanan.");
+ $("daftar").textContent="";
+ list.forEach(o=>{
+  const box=document.createElement("div");box.className="box";
+  const p=document.createElement("pre");p.textContent=`${new Date(o.waktu).toLocaleString("id-ID")}\nStatus: ${o.status}\n${o.teks}`;box.append(p);
+  for(const st of ["Lunas","Selesai"]){
+   const b=document.createElement("button");b.textContent="Tandai "+st.toLowerCase();
+   b.onclick=()=>{o.status=st;try{localStorage.setItem("seblak",JSON.stringify(orders))}catch(x){}adminDemo()};box.append(b," ");
+  }
+  $("daftar").append(box);
+ });
+}
 async function admin(){
  $("dash").hidden=true;$("admin").hidden=false;
  if(pantau)return;
  const db=await dbSiap;
- if(!db){$("adminInfo").textContent="Database tidak tersedia. Masuk ke claude.ai dengan akun pemilik.";return}
+ if(!db)return adminDemo();
  pantau=true;let lama=null;
  db.collection("orders").onSnapshot(snap=>{
   $("adminInfo").textContent=snap.docs.length?snap.docs.length+" pesanan":"Belum ada pesanan.";
